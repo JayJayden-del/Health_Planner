@@ -2,16 +2,19 @@
 
 declare(strict_types=1);
 
+// HTML 출력 시 XSS를 방지하기 위해 특수 문자를 이스케이프한다.
 function escape(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+// GET/POST/COOKIE 배열에서 문자열 값을 안전하게 꺼내 앞뒤 공백을 제거한다.
 function input(array $fields, string $name): string
 {
     return is_string($fields[$name] ?? null) ? trim($fields[$name]) : '';
 }
 
+// 필수 텍스트 입력의 UTF-8 유효성과 최대 글자 수를 검증한다.
 function requiredText(array $fields, string $name, int $maxLength, string $message): string
 {
     $value = input($fields, $name);
@@ -22,6 +25,7 @@ function requiredText(array $fields, string $name, int $maxLength, string $messa
     return $value;
 }
 
+// 소수점 첫째 자리까지의 양수 숫자 입력과 허용 범위를 검증한다.
 function decimalInput(array $fields, string $name, float $min, float $max, string $message): float
 {
     $value = input($fields, $name);
@@ -32,17 +36,25 @@ function decimalInput(array $fields, string $name, float $min, float $max, strin
     return (float) $value;
 }
 
+// 계정 및 일지 레코드용 12자 16진수 고유 ID를 생성한다.
 function shortId(): string
 {
     return bin2hex(random_bytes(6));
 }
 
+// 소수점 첫째 자리로 반올림한 숫자를 불필요한 '.0' 없이 저장용 문자열로 변환한다.
 function formatDecimal(float $value): string
 {
     $rounded = round($value, 1);
     return floor($rounded) === $rounded ? (string) (int) $rounded : number_format($rounded, 1, '.', '');
 }
 
+/**
+ * 식사 기록을 계산해 food_entries 테이블에 저장한다.
+ * - custom: 사용자가 입력한 음식명·100g당 열량·그램으로 계산
+ * - serving 모드(배달 음식): 공식 1단위 중량·열량 × 수량으로 자동 계산
+ * - grams 모드(기본 식품): 100g당 열량 × 그램 ÷ 100으로 계산
+ */
 function saveFood(OracleDatabase $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $key = input($fields, 'food');
@@ -84,6 +96,7 @@ function saveFood(OracleDatabase $db, array $catalog, array $fields, string $own
     );
 }
 
+// 운동 기록을 검증하고 MET 공식(MET × 3.5 × 체중 ÷ 200 × 운동 시간)으로 예상 소모량을 계산해 저장한다.
 function saveExercise(OracleDatabase $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $activity = input($fields, 'activity');
@@ -109,6 +122,7 @@ function saveExercise(OracleDatabase $db, array $catalog, array $fields, string 
     );
 }
 
+// 공개 문의사항을 inquiries 테이블(body는 CLOB)에 저장한다.
 function saveInquiry(OracleDatabase $db, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $title = requiredText($fields, 'title', 100, '제목을 1~100자로 입력해 주세요.');
@@ -120,6 +134,7 @@ function saveInquiry(OracleDatabase $db, array $fields, string $owner, DateTimeI
     );
 }
 
+// 로그인한 사용자 본인의 오늘 날짜 기록만 삭제하도록 owner_id와 record_date를 함께 조건으로 건다.
 function removeEntry(OracleDatabase $db, string $page, string $id, string $owner, string $date): void
 {
     if (!preg_match('/\A(?:[a-f0-9]{12}|[a-f0-9]{32})\z/', $id)) {
@@ -136,6 +151,7 @@ function removeEntry(OracleDatabase $db, string $page, string $id, string $owner
     }
 }
 
+// 특정 날짜의 식사 기록과 운동 기록을 최신순으로 함께 조회한다.
 function dayEntries(OracleDatabase $db, string $owner, string $date): array
 {
     $food = $db->queryAll(

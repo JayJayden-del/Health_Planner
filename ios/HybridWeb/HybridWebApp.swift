@@ -1,5 +1,6 @@
 import SwiftUI
 
+// Health Planner iOS 앱 진입점: WKWebView로 PHP 웹 앱을 감싸고 로딩·오류 상태를 관리한다.
 @main
 struct HybridWebApp: App {
     var body: some Scene {
@@ -11,6 +12,7 @@ struct HybridWebApp: App {
 
 private struct ContentView: View {
     @State private var loadState = PageLoadState.loading
+    // 재시도 시 WebsiteView의 SwiftUI ID를 증가시켜 웹뷰를 새로 생성·재요청한다.
     @State private var attempt = 0
 
     var body: some View {
@@ -59,6 +61,7 @@ private struct ContentView: View {
         }
     }
 
+    // Info.plist의 WebsiteURL을 검증한다. Release는 HTTPS만, Debug 시뮬레이터는 localhost HTTP도 허용한다.
     private var websiteURL: URL? {
         let configuredAddress = Bundle.main.object(forInfoDictionaryKey: "WebsiteURL") as? String
         let address = configuredAddress?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

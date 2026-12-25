@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
-// Food catalog is stored in Oracle `food_items` and read through `sp_list_food_items`.
+/**
+ * Oracle 저장 프로시저 `sp_list_food_items`를 호출해 음식 카탈로그를 읽어온다.
+ *
+ * 반환 형식: [카테고리 목록($groups), 메뉴 ID별 음식 정보($items)]
+ * - grams 모드: 기본 식품(100g당 열량으로 g 입력 비례 계산)
+ * - serving 모드: 프랜차이즈 배달 음식(마리/조각/개/잔 단위 자동 계산)
+ */
 function loadFoodCatalog(OracleDatabase $db): array
 {
     $rows = $db->callCursor('BEGIN sp_list_food_items(:cursor); END;');
@@ -15,6 +21,7 @@ function loadFoodCatalog(OracleDatabase $db): array
         $mode = ($row['calc_mode'] ?? 'grams') === 'serving' ? 'serving' : 'grams';
 
         if ($mode === 'serving') {
+            // 쉼표로 저장된 수량 빠른 선택 버튼 목록(예: "0.5,1,2")을 배열로 분리
             $presets = array_values(array_filter(
                 array_map('trim', explode(',', (string) ($row['presets'] ?? ''))),
                 static fn (string $value): bool => $value !== ''
@@ -46,7 +53,7 @@ function loadFoodCatalog(OracleDatabase $db): array
     return [$groups, $items];
 }
 
-// 2024 Adult Compendium of Physical Activities.
+// 운동 종류별 MET 강도 기준표 (2024 Adult Compendium of Physical Activities)
 $activities = [
     'walk' => ['걷기 (보통 속도)', 3.8],        // 17190
     'brisk-walk' => ['빠르게 걷기', 4.8],        // 17200

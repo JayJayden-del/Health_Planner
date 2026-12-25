@@ -1,9 +1,12 @@
+// 식사·운동 기록 폼의 빠른 선택, 배달 음식 수량 모드 전환, 저장 전 예상 칼로리 실시간 계산을 담당한다.
 const numberFormat = new Intl.NumberFormat('ko-KR');
 
+// 활성화된 숫자 입력란에서 유효한 실수 값을 읽는다.
 function readNumber(input) {
     return input && !input.disabled && input.value !== '' && input.validity.valid ? input.valueAsNumber : null;
 }
 
+// 계산된 예상 칼로리를 반올림해 천 단위 쉼표 형식으로 표시한다.
 function showCalories(output, calories) {
     output.textContent = Number.isFinite(calories) ? numberFormat.format(Math.round(calories)) : '—';
 }
@@ -17,6 +20,7 @@ for (const form of document.querySelectorAll('[data-estimate]')) {
     const choices = quickChoices.querySelectorAll('[data-choice]');
     let lastFoodKey = null;
 
+    // 배달 음식의 수량 프리셋 버튼(예: 0.5마리, 1마리 / 1~4조각)을 동적으로 생성한다.
     function renderServingPresets(container, input, unit, presetsText) {
         const presets = (presetsText || '').split(',').map(v => v.trim()).filter(Boolean);
         container.replaceChildren();
@@ -41,6 +45,7 @@ for (const form of document.querySelectorAll('[data-estimate]')) {
         container.hidden = false;
     }
 
+    // 현재 선택된 항목과 입력값에 맞춰 입력 필드 표시 상태와 예상 칼로리를 갱신한다.
     function update() {
         for (const choice of choices) {
             choice.setAttribute('aria-pressed', String(choice.dataset.choice === selection.value));
@@ -54,6 +59,7 @@ for (const form of document.querySelectorAll('[data-estimate]')) {
             const isServing = mode === 'serving';
             const custom = mode === 'custom';
 
+            // 직접 입력 필드 제어
             const customFields = form.querySelector('[data-custom-food]');
             const customName = form.elements.namedItem('food_name');
             const customKcal = form.elements.namedItem('kcal_per_100g');
@@ -63,6 +69,7 @@ for (const form of document.querySelectorAll('[data-estimate]')) {
             customName.disabled = !custom;
             customKcal.disabled = !custom;
 
+            // g 입력 필드와 수량 입력 필드를 상호 전환해 HTML5 검증 충돌을 방지한다.
             const gramsField = form.querySelector('[data-grams-field]');
             const gramsInput = form.elements.namedItem('grams');
             gramsField.hidden = isServing;
@@ -82,6 +89,7 @@ for (const form of document.querySelectorAll('[data-estimate]')) {
                 const unit = selectedOption.dataset.unit || '개';
                 servingUnit.textContent = unit;
                 servingHint.textContent = selectedOption.dataset.note || '';
+                // 다른 음식으로 바꿨을 때만 기본 수량을 채우고, 사용자가 직접 입력 중인 값은 덮어쓰지 않는다.
                 if (selection.value !== lastFoodKey) {
                     const preserveServerValue = lastFoodKey === null && servingsInput.value !== '';
                     if (!preserveServerValue) {
@@ -104,6 +112,7 @@ for (const form of document.querySelectorAll('[data-estimate]')) {
             }
             lastFoodKey = selection.value;
         } else {
+            // 운동 소모량 추정 공식: MET × 3.5 × 체중(kg) ÷ 200 × 운동 시간(분)
             const minutes = readNumber(form.elements.namedItem('minutes'));
             const weight = readNumber(form.elements.namedItem('weight'));
             if (basis !== undefined && minutes !== null && weight !== null) {

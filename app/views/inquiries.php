@@ -1,3 +1,4 @@
+<?php // 공개 문의사항 작성 폼과 접고 펼칠 수 있는 문의 목록(페이지네이션 포함)을 표시한다. ?>
 <div class="work-area board-area">
     <section class="panel" id="new-inquiry" aria-labelledby="new-inquiry-title">
         <div class="panel-header">

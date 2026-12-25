@@ -5,12 +5,14 @@ import Security
 import UIKit
 import WebKit
 
+// 웹뷰의 현재 로드 상태
 enum PageLoadState {
     case loading
     case ready
     case failed
 }
 
+// SwiftUI에서 WKWebView를 사용하기 위한 브리지 뷰
 struct WebsiteView: UIViewRepresentable {
     let url: URL
     @Binding var loadState: PageLoadState
@@ -29,6 +31,7 @@ struct WebsiteView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {}
 
+    // 동일 출처 내 탐색만 웹뷰에서 허용하고 외부 링크는 Safari로 넘기는 내비게이션 델리게이트
     final class Coordinator: NSObject, WKNavigationDelegate {
         let websiteURL: URL
         @Binding var loadState: PageLoadState
@@ -38,6 +41,7 @@ struct WebsiteView: UIViewRepresentable {
             self._loadState = loadState
         }
 
+        // 링크 이동 시 앱 서버와 같은 출처면 웹뷰에서 열고, 외부 HTTPS/HTTP 링크는 시스템 브라우저로 연다.
         func webView(
             _ webView: WKWebView,
             decidePolicyFor action: WKNavigationAction,
@@ -73,6 +77,7 @@ struct WebsiteView: UIViewRepresentable {
             }
         }
 
+        // 메인 프레임 응답이 동일 출처이고 5xx 서버 오류가 아닌지 확인한다.
         func webView(
             _ webView: WKWebView,
             decidePolicyFor navigation: WKNavigationResponse,
@@ -109,6 +114,7 @@ struct WebsiteView: UIViewRepresentable {
         }
 
         #if DEBUG
+        // Debug 빌드 전용: Mac 로컬 `.local` 개발 서버의 자체 서명 CA 인증서를 앱 내 번들 앵커로 검증한다.
         func webView(
             _ webView: WKWebView,
             didReceive challenge: URLAuthenticationChallenge,
@@ -144,12 +150,14 @@ struct WebsiteView: UIViewRepresentable {
         }
         #endif
 
+        // 사용자 이동 취소(cancelled)를 제외한 로드 오류만 실패 화면으로 전환한다.
         private func markFailure(_ error: Error) {
             if (error as? URLError)?.code != .cancelled {
                 loadState = .failed
             }
         }
 
+        // 대상 URL이 설정된 앱 서버와 스킴·호스트·포트가 모두 일치하는지 판별한다.
         private func isWebsiteOrigin(_ url: URL) -> Bool {
             url.scheme?.lowercased() == websiteURL.scheme?.lowercased()
                 && url.host?.lowercased() == websiteURL.host?.lowercased()

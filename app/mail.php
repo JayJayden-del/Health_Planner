@@ -5,10 +5,15 @@ declare(strict_types=1);
 use PHPMailer\PHPMailer\Exception as MailerException;
 use PHPMailer\PHPMailer\PHPMailer;
 
+// SMTP 설정 누락 또는 발송 실패 시 사용자에게 503 안내를 표시하기 위한 전용 예외
 final class VerificationMailUnavailable extends RuntimeException
 {
 }
 
+/**
+ * PHPMailer를 통해 회원가입 6자리 인증 코드 이메일을 발송한다.
+ * 접속 정보는 환경 변수 또는 비공개 config/mail.local.ini에서 읽는다.
+ */
 function sendVerificationEmail(string $recipient, string $code): void
 {
     $settingsFile = dirname(__DIR__) . '/config/mail.local.ini';

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+// Health Planner 웹 진입점: 인증 라우팅, 일지/문의 처리, 뷰 렌더링을 총괄한다.
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/app/diary.php';
 require_once dirname(__DIR__) . '/app/auth.php';
@@ -12,6 +13,7 @@ require_once dirname(__DIR__) . '/app/development.php';
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 
+// 상단 주 메뉴 정의 및 한국 시간 기준 오늘 날짜 계산
 $pages = [
     'food' => ['식사 기록', './'],
     'exercise' => ['운동 기록', '?page=exercise'],
@@ -29,6 +31,7 @@ $authMode = $page === 'login' ? 'login' : 'signup';
 $authError = '';
 $canAuthenticate = allowsAccountAccess();
 
+// 외부 HTTP 요청 등 안전하지 않은 연결에서는 계정 화면을 차단한다.
 if (!$canAuthenticate) {
     if ($isPost) {
         http_response_code(403);
@@ -49,11 +52,15 @@ try {
 
 $formToken = $_SESSION['csrf'];
 $user = $_SESSION['user'] ?? null;
+
+// 비로그인 사용자 처리: 3단계 이메일 회원가입과 로그인 요청을 처리한다 (PRG 패턴 적용).
 if ($user === null) {
     if ($isPost && in_array($page, ['signup', 'login'], true)) {
         try {
             checkFormToken($fields);
             $intent = input($fields, 'intent');
+
+            // 이메일 변경 요청 시 진행 중인 가입 세션만 초기화하고 1단계로 복귀
             if ($authMode === 'signup' && $intent === 'change-email') {
                 unset($_SESSION['signup']);
                 header('Location: ?page=signup', true, 303);
@@ -62,6 +69,8 @@ if ($user === null) {
 
             $db = connectDatabase();
             verifyAuthAttempt($db);
+
+            // 1단계: 인증 코드 발송 / 재발송
             if ($authMode === 'signup' && in_array($intent, ['send-code', 'resend-code'], true)) {
                 if ($intent === 'resend-code' && !empty($_SESSION['signup']['verified'])) {
                     header('Location: ?page=signup', true, 303);
@@ -74,6 +83,8 @@ if ($user === null) {
                 header('Location: ?page=signup', true, 303);
                 exit;
             }
+
+            // 2단계: 6자리 인증 코드 확인 후 3단계 화면으로 이동
             if ($authMode === 'signup' && $intent === 'verify-code') {
                 confirmSignupCode($db, input($fields, 'code'));
                 header('Location: ?page=signup', true, 303);
@@ -83,6 +94,7 @@ if ($user === null) {
                 throw new InvalidArgumentException('이메일 인증 단계를 순서대로 진행해 주세요.');
             }
 
+            // 3단계 가입 완료 또는 로그인 성공 시 세션 ID·CSRF 토큰을 재발급하고 이전 익명 기록을 연결한다.
             $account = $authMode === 'signup' ? registerUser($db, $fields, $now) : authenticateUser($db, $fields);
             if (!session_regenerate_id(true)) {
                 throw new RuntimeException('Could not regenerate the session.');
@@ -115,6 +127,7 @@ if ($user === null) {
     return;
 }
 
+// 로그아웃 요청 처리
 if ($isPost && $page === 'logout') {
     try {
         checkFormToken($fields);
@@ -127,6 +140,8 @@ if ($isPost && $page === 'logout') {
         $isPost = false;
     }
 }
+
+// 이미 로그인한 사용자가 인증 경로로 접근하면 식사 기록 홈으로 돌려보낸다.
 if (in_array($page, ['login', 'signup', 'logout'], true)) {
     header('Location: ./', true, 303);
     exit;
@@ -135,6 +150,7 @@ if (!isset($pages[$page])) {
     http_response_code(404);
     $page = 'food';
 }
+
 [$pageTitle, $pageUrl] = $pages[$page];
 $owner = $user['id'];
 $error = $authError;
@@ -144,6 +160,7 @@ $foodEntries = $exerciseEntries = $inquiries = [];
 $boardPage = max(1, min(1000000, (int) input($_GET, 'p')));
 $hasMore = false;
 
+// 로그인 사용자 요청 처리: 음식 카탈로그 조회(프로시저), 기록 추가/삭제, 오늘 목록 및 문의 페이지 조회
 try {
     $db = connectDatabase();
     $databaseReady = true;
@@ -181,6 +198,7 @@ try {
     }
 
     if ($page === 'inquiries') {
+        // 다음 페이지 존재 여부를 확인하기 위해 12건보다 1건 더 조회(13건)한다.
         $offset = ($boardPage - 1) * 12;
         $inquiries = $db->queryAll(
             'SELECT title, body, created_at FROM inquiries ORDER BY created_at DESC, id DESC OFFSET ' . $offset . ' ROWS FETCH NEXT 13 ROWS ONLY'

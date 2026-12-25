@@ -2,14 +2,22 @@
 
 declare(strict_types=1);
 
+// Oracle 데이터베이스 공통 예외 (public/index.php에서 503 응답 처리용)
 class DatabaseException extends RuntimeException
 {
 }
 
+// Oracle 고유 제약 위반(ORA-00001) 전용 예외 (이메일·아이디 중복 판별에 사용)
 final class DatabaseUniqueViolation extends DatabaseException
 {
 }
 
+/**
+ * OCI8 기반 Oracle Database 연결 래퍼.
+ * - 모든 조회 결과의 컬럼 키를 소문자로 정규화한다.
+ * - 3,500바이트 초과 문자열은 임시 CLOB으로 자동 바인딩한다.
+ * - 트랜잭션 외부 DML은 즉시 커밋하고, 트랜잭션 내부에서는 명시적 commit/rollBack을 따른다.
+ */
 final class OracleDatabase
 {
     /** @var resource */
@@ -17,7 +25,7 @@ final class OracleDatabase
     private bool $inTransaction = false;
 
     /**
-     * @param resource $connection
+     * @param resource $connection oci_new_connect()가 반환한 연결 리소스
      */
     public function __construct($connection)
     {
@@ -31,6 +39,7 @@ final class OracleDatabase
         }
     }
 
+    // 이후 execute() 호출이 자동 커밋되지 않도록 트랜잭션 모드로 전환한다.
     public function beginTransaction(): void
     {
         $this->inTransaction = true;
@@ -41,6 +50,7 @@ final class OracleDatabase
         return $this->inTransaction;
     }
 
+    // 현재 트랜잭션 변경 사항을 커밋한다.
     public function commit(): void
     {
         $ok = @oci_commit($this->connection);
@@ -50,6 +60,7 @@ final class OracleDatabase
         }
     }
 
+    // 현재 트랜잭션 변경 사항을 롤백한다.
     public function rollBack(): void
     {
         $ok = @oci_rollback($this->connection);
@@ -59,6 +70,7 @@ final class OracleDatabase
         }
     }
 
+    // SELECT 결과를 소문자 키 연관 배열 목록으로 반환한다 (CLOB은 문자열로 자동 변환).
     public function queryAll(string $sql, array $params = []): array
     {
         $stmt = $this->prepareAndExecute($sql, $params, OCI_DEFAULT);
@@ -73,6 +85,7 @@ final class OracleDatabase
         }
     }
 
+    // SELECT 결과의 첫 번째 행을 반환하고, 결과가 없으면 null을 반환한다.
     public function queryRow(string $sql, array $params = []): ?array
     {
         $stmt = $this->prepareAndExecute($sql, $params, OCI_DEFAULT);
@@ -84,6 +97,7 @@ final class OracleDatabase
         }
     }
 
+    // SELECT 결과 첫 행·첫 컬럼의 단일 문자열 값을 반환한다.
     public function queryScalar(string $sql, array $params = []): ?string
     {
         $stmt = $this->prepareAndExecute($sql, $params, OCI_DEFAULT);
@@ -98,6 +112,7 @@ final class OracleDatabase
         }
     }
 
+    // INSERT/UPDATE/DELETE/MERGE 문을 실행하고 영향받은 행 수를 반환한다.
     public function execute(string $sql, array $params = []): int
     {
         $mode = $this->inTransaction ? OCI_NO_AUTO_COMMIT : OCI_COMMIT_ON_SUCCESS;
@@ -109,6 +124,7 @@ final class OracleDatabase
         }
     }
 
+    // OUT SYS_REFCURSOR를 반환하는 Oracle 저장 프로시저를 호출해 전체 행을 반환한다.
     public function callCursor(string $procedureSql, array $params = [], string $cursorBind = ':cursor'): array
     {
         $stmt = @oci_parse($this->connection, $procedureSql);
@@ -149,6 +165,8 @@ final class OracleDatabase
     }
 
     /**
+     * SQL을 파싱하고 매개변수를 바인딩한 뒤 실행한다.
+     *
      * @return resource
      */
     private function prepareAndExecute(string $sql, array $params, int $mode)
@@ -179,6 +197,9 @@ final class OracleDatabase
     }
 
     /**
+     * 정수 키는 :p1, :p2 형태로, 문자열 키는 :name 형태로 안전하게 바인딩한다.
+     * oci_bind_by_name은 참조 바인딩이므로 $bound 배열 슬롯에 값을 고정한다.
+     *
      * @param resource $stmt
      */
     private function bindParams($stmt, array $params, array &$bound, array &$lobs): void
@@ -193,6 +214,7 @@ final class OracleDatabase
                 continue;
             }
             $stringValue = (string) $value;
+            // 표준 Oracle SQL VARCHAR2 4,000바이트 제한을 넘는 한글 본문은 임시 CLOB으로 바인딩
             if (strlen($stringValue) > 3500) {
                 $lob = @oci_new_descriptor($this->connection, OCI_D_LOB);
                 if ($lob === false || !@$lob->writeTemporary($stringValue, OCI_TEMP_CLOB)) {
@@ -212,6 +234,8 @@ final class OracleDatabase
     }
 
     /**
+     * OCI 오류를 읽어 ORA-00001은 DatabaseUniqueViolation으로, 나머지는 DatabaseException으로 변환한다.
+     *
      * @param resource|null $resource
      */
     private function throwError($resource = null): never
@@ -227,6 +251,10 @@ final class OracleDatabase
     }
 }
 
+/**
+ * 환경 변수 또는 config/database.local.ini 설정으로 Oracle(FREEPDB1)에 AL32UTF8 연결을 연다.
+ * 연결 직후 CURRENT_SCHEMA를 설정해 앱 계정이 스키마 접두어 없이 테이블·프로시저에 접근하도록 한다.
+ */
 function connectDatabase(): OracleDatabase
 {
     if (!function_exists('oci_new_connect')) {
@@ -252,6 +280,7 @@ function connectDatabase(): OracleDatabase
     $user = $setting('DB_USER', 'HEALTH_PLANNER_APP');
     $password = $setting('DB_PASSWORD');
 
+    // 스키마명은 식별자 형식만 허용해 ALTER SESSION 구문 주입을 방지한다.
     if ($password === '' || !preg_match('/\A[A-Z][A-Z0-9_$#]{0,127}\z/', $schema)) {
         throw new DatabaseException('Database credentials are missing or invalid.');
     }

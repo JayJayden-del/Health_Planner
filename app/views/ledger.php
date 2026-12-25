@@ -1,4 +1,5 @@
 <?php
+// 식사/운동 기록 공용 뷰: 좌측 입력 폼(기본 식품 g 입력, 배달 음식 수량 자동 계산, 운동 입력)과 우측 오늘 기록 목록을 표시한다.
 $isFood = $page === 'food';
 $entries = $isFood ? $foodEntries : $exerciseEntries;
 $selectedFoodKey = $isFood ? input($fields, 'food') : '';

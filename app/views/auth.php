@@ -1,7 +1,9 @@
 <?php
+// 회원가입(1: 이메일 → 2: 인증 코드 → 3: 아이디·비밀번호)과 로그인 화면을 렌더링한다.
 $isSignup = $authMode === 'signup';
 $title = $isSignup ? '회원가입' : '로그인';
 $pendingSignup = $canAuthenticate && $isSignup ? ($_SESSION['signup'] ?? null) : null;
+// 3단계(인증 완료) 세션이 만료되었으면 1단계부터 다시 시작하도록 정리한다.
 if ($pendingSignup !== null && !empty($pendingSignup['verified']) && ($pendingSignup['expires'] ?? 0) <= time()) {
     unset($_SESSION['signup']);
     $pendingSignup = null;
