@@ -1,0 +1,12 @@
+.DS_Store
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+/config/database.local.ini
+/ios/HybridWeb/Debug.local.xcconfig
+/var/sessions/
+/var/ios-tls/
+/ios/HybridWeb/Debug.tls.local.xcconfig
+/config/mail.local.ini
+/vendor/

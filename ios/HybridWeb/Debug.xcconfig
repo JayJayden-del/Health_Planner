@@ -1,0 +1,4 @@
+HEALTH_PLANNER_DEBUG_URL =
+HEALTH_PLANNER_DEBUG_CA =
+#include? "Debug.local.xcconfig"
+#include? "Debug.tls.local.xcconfig"

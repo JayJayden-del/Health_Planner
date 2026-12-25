@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>WebsiteURL</key>
+    <string>$(HEALTH_PLANNER_DEBUG_URL)</string>
+    <key>DevelopmentTrustAnchor</key>
+    <string>$(HEALTH_PLANNER_DEBUG_CA)</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>개발 중 Mac에서 실행 중인 Health Planner 사이트에 연결합니다.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+</dict>
+</plist>

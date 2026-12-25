@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+
+HEALTH_PLANNER_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+HEALTH_PLANNER_PORT=${HEALTH_PLANNER_PORT:-8000}
+HEALTH_PLANNER_BIND_ADDRESS=${HEALTH_PLANNER_BIND_ADDRESS:-127.0.0.1}
+HEALTH_PLANNER_CLIENT_ADDRESS=${HEALTH_PLANNER_CLIENT_ADDRESS:-127.0.0.1}
+HEALTH_PLANNER_APACHE_STATE="$HOME/Library/Application Support/HealthPlanner/Apache"
+if [ "$HEALTH_PLANNER_PORT" != 8000 ]; then
+    HEALTH_PLANNER_APACHE_STATE="$HEALTH_PLANNER_APACHE_STATE-$HEALTH_PLANNER_PORT"
+fi
+export HEALTH_PLANNER_ROOT HEALTH_PLANNER_APACHE_STATE HEALTH_PLANNER_PORT
+export HEALTH_PLANNER_BIND_ADDRESS HEALTH_PLANNER_CLIENT_ADDRESS
+
+httpd=/Applications/XAMPP/xamppfiles/bin/httpd
+if [ ! -x "$httpd" ]; then
+    printf '%s\n' 'XAMPP Apache를 찾을 수 없습니다.' >&2
+    exit 1
+fi
+
+mkdir -p "$HEALTH_PLANNER_APACHE_STATE"
+if [ -n "${HEALTH_PLANNER_TLS_CERT:-}" ] && [ -n "${HEALTH_PLANNER_TLS_KEY:-}" ]; then
+    set -- -D HEALTH_PLANNER_TLS "$@"
+fi
+exec "$httpd" -f "$HEALTH_PLANNER_ROOT/config/apache-local.conf" -DFOREGROUND "$@"
