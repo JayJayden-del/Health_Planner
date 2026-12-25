@@ -1,4 +1,9 @@
-<?php // 공개 문의사항 작성 폼과 접고 펼칠 수 있는 문의 목록(페이지네이션 포함)을 표시한다. ?>
+<?php
+// ============================================================================
+// 공개 문의사항 게시판 본문 템플릿
+// 좌측: 문의 작성 폼 (제목·내용) / 우측: 최신순 문의 목록(HTML <details> 아코디언) + 페이지 이동
+// ============================================================================
+?>
 <div class="work-area board-area">
     <section class="panel" id="new-inquiry" aria-labelledby="new-inquiry-title">
         <div class="panel-header">
@@ -7,6 +12,7 @@
                 <p id="public-note">게시판에 공개되는 글입니다. 개인정보는 적지 마세요.</p>
             </div>
         </div>
+        <?php // 문의 등록 POST 폼 (CSRF 토큰 + intent=add 포함) ?>
         <form class="entry-form" method="post" action="<?= escape($pageUrl) ?>" aria-describedby="public-note">
             <input type="hidden" name="token" value="<?= escape($formToken) ?>">
             <input type="hidden" name="intent" value="add">
@@ -29,6 +35,7 @@
                 <p>제목을 누르면 내용을 볼 수 있습니다.</p>
             </div>
         </div>
+        <?php // DB 장애 / 문의 없음 / 문의 목록 3가지 상태로 나누어 표시합니다. ?>
         <?php if (!$databaseReady): ?>
             <p class="empty-state">문의 목록을 표시할 수 없습니다.</p>
         <?php elseif ($inquiries === []): ?>
@@ -38,18 +45,22 @@
             </div>
         <?php else: ?>
             <div class="inquiry-list">
+                <?php // DB에서 가져온 문의 목록(최대 12건)을 <details>/<summary>로 출력해 클릭 시 본문이 펼쳐지게 합니다. ?>
                 <?php foreach ($inquiries as $inquiry): ?>
+                    <?php // created_at('YYYY-MM-DD HH:MM:SS.uuuuuu')에서 앞 10글자(날짜 부분)만 잘라냅니다. ?>
                     <?php $date = substr($inquiry['created_at'], 0, 10); ?>
                     <details>
                         <summary>
                             <strong><?= escape($inquiry['title']) ?></strong>
                             <time datetime="<?= escape($date) ?>"><?= escape($date) ?></time>
                         </summary>
+                        <?php // 본문도 반드시 escape()를 거쳐 HTML/스크립트 삽입(XSS)을 차단합니다. ?>
                         <div class="inquiry-body"><?= escape($inquiry['body']) ?></div>
                     </details>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
+        <?php // 2페이지 이상이거나 다음 페이지($hasMore)가 존재할 때만 이전/다음 페이지 이동 바를 표시합니다. ?>
         <?php if ($databaseReady && ($boardPage > 1 || $hasMore)): ?>
             <nav class="pagination" aria-label="문의 목록 페이지">
                 <?php if ($boardPage > 1): ?><a href="?page=inquiries&amp;p=<?= $boardPage - 1 ?>">이전</a><?php endif; ?>
