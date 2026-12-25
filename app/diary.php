@@ -37,16 +37,39 @@ function shortId(): string
     return bin2hex(random_bytes(6));
 }
 
+function formatDecimal(float $value): string
+{
+    $rounded = round($value, 1);
+    return floor($rounded) === $rounded ? (string) (int) $rounded : number_format($rounded, 1, '.', '');
+}
+
 function saveFood(PDO $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $key = input($fields, 'food');
-    $grams = decimalInput($fields, 'grams', 0.1, 5000, '먹은 양을 0.1~5,000g 범위로 입력해 주세요.');
 
     if ($key === 'custom') {
+        $grams = decimalInput($fields, 'grams', 0.1, 5000, '먹은 양을 0.1~5,000g 범위로 입력해 주세요.');
         $name = requiredText($fields, 'food_name', 100, '음식 이름을 1~100자로 입력해 주세요.');
-        $kcal = decimalInput($fields, 'kcal_per_100g', 0, 999, '100g당 칼로리를 0~999kcal 범위로 입력해 주세요.');
+        $kcalPer100g = decimalInput($fields, 'kcal_per_100g', 0, 999, '100g당 칼로리를 0~999kcal 범위로 입력해 주세요.');
+        $storedGrams = formatDecimal($grams);
+        $storedKcalPer100g = formatDecimal($kcalPer100g);
+        $calories = (int) round($grams * $kcalPer100g / 100);
     } elseif (isset($catalog[$key])) {
-        [$name, $kcal] = $catalog[$key];
+        $item = $catalog[$key];
+        if (($item['mode'] ?? 'grams') === 'serving') {
+            $servings = decimalInput($fields, 'servings', 0.1, 10, '먹은 수량을 0.1~10 범위로 입력해 주세요.');
+            $servingsLabel = formatDecimal($servings);
+            $name = sprintf('%s (%s%s)', $item['name'], $servingsLabel, $item['unit']);
+            $storedGrams = formatDecimal($item['grams'] * $servings);
+            $storedKcalPer100g = formatDecimal((float) $item['kcal_per_100g']);
+            $calories = (int) round($item['kcal'] * $servings);
+        } else {
+            $grams = decimalInput($fields, 'grams', 0.1, 5000, '먹은 양을 0.1~5,000g 범위로 입력해 주세요.');
+            $name = $item['name'];
+            $storedGrams = formatDecimal($grams);
+            $storedKcalPer100g = formatDecimal((float) $item['kcal_per_100g']);
+            $calories = (int) round($grams * $item['kcal_per_100g'] / 100);
+        }
     } else {
         throw new InvalidArgumentException('음식을 선택하거나 직접 입력해 주세요.');
     }
@@ -57,7 +80,7 @@ function saveFood(PDO $db, array $catalog, array $fields, string $owner, DateTim
     );
     $statement->execute([
         shortId(), $owner, $now->format('Y-m-d'), $name,
-        $grams, $kcal, (int) round($grams * $kcal / 100), $now->format('Y-m-d H:i:s.u'),
+        $storedGrams, $storedKcalPer100g, (string) $calories, $now->format('Y-m-d H:i:s.u'),
     ]);
 }
 

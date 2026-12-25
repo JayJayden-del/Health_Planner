@@ -32,7 +32,7 @@ MySQL 연결을 선택하고 호스트 `127.0.0.1`, 포트 `3306`, 데이터베�
 
 ## 화면과 칼로리 계산
 
-- **식사 기록**에서 기본 음식의 종류와 먹은 양(g)을 입력합니다. 목록에 없는 음식은 이름과 100g당 칼로리를 직접 입력할 수 있습니다. 먹은 양에 비례해 계산하며 기본값은 USDA 표준 식품 자료를 사용합니다. [USDA SR28](https://www.ars.usda.gov/northeast-area/beltsville-md-bhnrc/beltsville-human-nutrition-research-center/methods-and-application-of-food-composition-laboratory/mafcl-site-pages/sr11-sr28/)
+- **식사 기록**에서 기본 음식(g 입력)과 프랜차이즈 배달 음식(치킨·피자·버거·샌드위치·카페 등 마리/조각/개/잔 단위)을 선택할 수 있습니다. 프랜차이즈 배달 음식은 그램을 직접 입력하지 않아도 공식 영양성분 기준 중량과 칼로리로 수량에 맞춰 자동 계산됩니다. 목록에 없는 음식은 이름과 100g당 칼로리를 직접 입력할 수 있으며, 기본 식품은 USDA 표준 식품 자료를 사용합니다. [USDA SR28](https://www.ars.usda.gov/northeast-area/beltsville-md-bhnrc/beltsville-human-nutrition-research-center/methods-and-application-of-food-composition-laboratory/mafcl-site-pages/sr11-sr28/)
 - **운동 기록**에서는 운동 종류, 시간(분), 체중(kg)을 입력합니다. 운동 중 전체 소모량은 `MET × 3.5 × 체중 ÷ 200 × 운동 시간`으로 추정합니다. [2024 Adult Compendium of Physical Activities](https://pacompendium.com/)
 - **문의사항**에서 제목과 내용을 등록하고 목록에서 글을 열어 볼 수 있습니다. 문의 글은 사이트 방문자에게 공개됩니다.
 

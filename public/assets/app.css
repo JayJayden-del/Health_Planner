@@ -334,6 +334,13 @@ h1 {
     background: var(--tint);
     color: var(--accent-strong);
 }
+.serving-presets { margin-top: 2px; }
+.serving-hint {
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    word-break: keep-all;
+}
 .estimate {
     display: flex;
     align-items: baseline;
