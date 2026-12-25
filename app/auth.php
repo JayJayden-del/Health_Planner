@@ -66,35 +66,40 @@ function endSession(): void
     session_destroy();
 }
 
-function verifyAuthAttempt(PDO $db): void
+function verifyAuthAttempt(OracleDatabase $db): void
 {
     limitAuthRequests($db, $_SERVER['REMOTE_ADDR'] ?? '', 20, '로그인 및 가입 시도가 많습니다. 잠시 후 다시 시도해 주세요.');
 }
 
-function limitAuthRequests(PDO $db, string $subject, int $max, string $message): void
+function limitAuthRequests(OracleDatabase $db, string $subject, int $max, string $message): void
 {
     $key = substr(hash('sha256', $subject), 0, 24);
     $window = (string) (intdiv(time(), 600) * 600);
-    $update = $db->prepare(
-        'INSERT INTO auth_limits (request_key, window_start, attempts) VALUES (?, ?, 1)
-         ON DUPLICATE KEY UPDATE attempts = IF(window_start = ?, LEAST(attempts + 1, 21), 1), window_start = ?'
+    $db->execute(
+        "MERGE INTO auth_limits t
+         USING (SELECT :p1 AS request_key, :p2 AS window_start FROM DUAL) s
+            ON (t.request_key = s.request_key)
+         WHEN MATCHED THEN
+             UPDATE SET
+                 t.attempts = TO_CHAR(CASE WHEN t.window_start = s.window_start THEN LEAST(TO_NUMBER(t.attempts) + 1, 21) ELSE 1 END),
+                 t.window_start = s.window_start
+         WHEN NOT MATCHED THEN
+             INSERT (request_key, window_start, attempts) VALUES (s.request_key, s.window_start, '1')",
+        [$key, $window]
     );
-    $update->execute([$key, $window, $window, $window]);
-    $read = $db->prepare('SELECT attempts FROM auth_limits WHERE request_key = ?');
-    $read->execute([$key]);
+    $attempts = (int) ($db->queryScalar('SELECT attempts FROM auth_limits WHERE request_key = :p1', [$key]) ?? '0');
 
     if (random_int(1, 100) === 1) {
-        $prune = $db->prepare('DELETE FROM auth_limits WHERE window_start < ? LIMIT 100');
-        $prune->execute([(string) (time() - 86400)]);
+        $db->execute('DELETE FROM auth_limits WHERE window_start < :p1 AND ROWNUM <= 100', [(string) (time() - 86400)]);
     }
 
-    if ((int) $read->fetchColumn() > $max) {
+    if ($attempts > $max) {
         http_response_code(429);
         throw new InvalidArgumentException($message);
     }
 }
 
-function beginEmailSignup(PDO $db, string $address): void
+function beginEmailSignup(OracleDatabase $db, string $address): void
 {
     if (strlen($address) > 254 || !filter_var($address, FILTER_VALIDATE_EMAIL)) {
         throw new InvalidArgumentException('올바른 이메일 주소를 입력해 주세요.');
@@ -125,7 +130,7 @@ function beginEmailSignup(PDO $db, string $address): void
     ];
 }
 
-function confirmSignupCode(PDO $db, string $code): void
+function confirmSignupCode(OracleDatabase $db, string $code): void
 {
     $pending = $_SESSION['signup'] ?? null;
     if ($pending === null || !empty($pending['verified'])) {
@@ -143,9 +148,7 @@ function confirmSignupCode(PDO $db, string $code): void
         throw new InvalidArgumentException('인증 코드가 일치하지 않습니다.');
     }
 
-    $existing = $db->prepare('SELECT 1 FROM users WHERE email = ?');
-    $existing->execute([$pending['email']]);
-    if ($existing->fetchColumn()) {
+    if ($db->queryScalar('SELECT 1 FROM users WHERE email = :p1', [$pending['email']]) !== null) {
         unset($_SESSION['signup']);
         throw new InvalidArgumentException('이미 가입된 이메일입니다. 로그인해 주세요.');
     }
@@ -159,7 +162,7 @@ function confirmSignupCode(PDO $db, string $code): void
     ];
 }
 
-function registerUser(PDO $db, array $fields, DateTimeImmutable $now): array
+function registerUser(OracleDatabase $db, array $fields, DateTimeImmutable $now): array
 {
     $pending = $_SESSION['signup'] ?? null;
     if ($pending === null || empty($pending['verified'])) {
@@ -186,29 +189,22 @@ function registerUser(PDO $db, array $fields, DateTimeImmutable $now): array
     }
 
     $hash = password_hash($password, PASSWORD_DEFAULT, ['cost' => 12]);
-    $insert = $db->prepare(
-        'INSERT INTO users (id, username, email, password_hash, created_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?)'
-    );
     for ($attempt = 0; $attempt < 3; $attempt++) {
         $id = shortId();
         try {
             $timestamp = $now->format('Y-m-d H:i:s.u');
-            $insert->execute([$id, $username, $email, $hash, $timestamp, $timestamp]);
+            $db->execute(
+                'INSERT INTO users (id, username, email, password_hash, created_at, email_verified_at) VALUES (:p1, :p2, :p3, :p4, :p5, :p6)',
+                [$id, $username, $email, $hash, $timestamp, $timestamp]
+            );
             unset($_SESSION['signup'], $_SESSION['signup_last_send']);
             return ['id' => $id, 'username' => $username];
-        } catch (PDOException $error) {
-            if (($error->errorInfo[1] ?? null) !== 1062) {
-                throw $error;
-            }
-            $existingEmail = $db->prepare('SELECT 1 FROM users WHERE email = ?');
-            $existingEmail->execute([$email]);
-            if ($existingEmail->fetchColumn()) {
+        } catch (DatabaseUniqueViolation $error) {
+            if ($db->queryScalar('SELECT 1 FROM users WHERE email = :p1', [$email]) !== null) {
                 unset($_SESSION['signup']);
                 throw new InvalidArgumentException('이미 가입된 이메일입니다. 로그인해 주세요.');
             }
-            $existingUsername = $db->prepare('SELECT 1 FROM users WHERE username = ?');
-            $existingUsername->execute([$username]);
-            if ($existingUsername->fetchColumn()) {
+            if ($db->queryScalar('SELECT 1 FROM users WHERE username = :p1', [$username]) !== null) {
                 throw new InvalidArgumentException('이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.');
             }
         }
@@ -217,16 +213,14 @@ function registerUser(PDO $db, array $fields, DateTimeImmutable $now): array
     throw new RuntimeException('Could not allocate an account identifier.');
 }
 
-function authenticateUser(PDO $db, array $fields): array
+function authenticateUser(OracleDatabase $db, array $fields): array
 {
     $identifier = strtolower(input($fields, 'identifier') ?: input($fields, 'username'));
     $password = is_string($fields['password'] ?? null) ? $fields['password'] : '';
     $sql = str_contains($identifier, '@')
-        ? 'SELECT id, COALESCE(username, email) AS login_name, password_hash FROM users WHERE email = ? AND email_verified_at IS NOT NULL'
-        : 'SELECT id, username AS login_name, password_hash FROM users WHERE username = ?';
-    $lookup = $db->prepare($sql);
-    $lookup->execute([strlen($identifier) <= 254 ? $identifier : '']);
-    $user = $lookup->fetch(PDO::FETCH_ASSOC);
+        ? 'SELECT id, COALESCE(username, email) AS login_name, password_hash FROM users WHERE email = :p1 AND email_verified_at IS NOT NULL'
+        : 'SELECT id, username AS login_name, password_hash FROM users WHERE username = :p1';
+    $user = $identifier !== '' && strlen($identifier) <= 254 ? $db->queryRow($sql, [$identifier]) : null;
 
     // Use a fixed dummy hash so nonexistent accounts also pay the password check cost.
     $dummyHash = '$2y$12$IGpRwxifX3F8OHf7KRmU4OFewX9nQ1wDxkexX6aNJiATAzq/UFRgu';
@@ -238,7 +232,7 @@ function authenticateUser(PDO $db, array $fields): array
     return ['id' => $user['id'], 'username' => $user['login_name']];
 }
 
-function claimLegacyDiary(PDO $db, string $ownerId): void
+function claimLegacyDiary(OracleDatabase $db, string $ownerId): void
 {
     $legacyToken = input($_COOKIE, 'hp_diary');
     if (!preg_match('/\A[a-f0-9]{64}\z/', $legacyToken)) {
@@ -249,8 +243,7 @@ function claimLegacyDiary(PDO $db, string $ownerId): void
     $db->beginTransaction();
     try {
         foreach (['food_entries', 'exercise_entries'] as $table) {
-            $claim = $db->prepare("UPDATE {$table} SET owner_id = ? WHERE owner_key = ? AND owner_id IS NULL");
-            $claim->execute([$ownerId, $legacyKey]);
+            $db->execute("UPDATE {$table} SET owner_id = :p1 WHERE owner_key = :p2 AND owner_id IS NULL", [$ownerId, $legacyKey]);
         }
         $db->commit();
     } catch (Throwable $error) {

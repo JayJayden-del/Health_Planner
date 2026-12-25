@@ -139,6 +139,7 @@ if (!isset($pages[$page])) {
 $owner = $user['id'];
 $error = $authError;
 $databaseReady = false;
+$foodGroups = $foods = [];
 $foodEntries = $exerciseEntries = $inquiries = [];
 $boardPage = max(1, min(1000000, (int) input($_GET, 'p')));
 $hasMore = false;
@@ -146,6 +147,9 @@ $hasMore = false;
 try {
     $db = connectDatabase();
     $databaseReady = true;
+    if ($page === 'food') {
+        [$foodGroups, $foods] = loadFoodCatalog($db);
+    }
     if ($isPost) {
         try {
             checkFormToken($fields);
@@ -177,10 +181,10 @@ try {
     }
 
     if ($page === 'inquiries') {
-        $statement = $db->prepare('SELECT title, body, created_at FROM inquiries ORDER BY created_at DESC, id DESC LIMIT 13 OFFSET ?');
-        $statement->bindValue(1, ($boardPage - 1) * 12, PDO::PARAM_INT);
-        $statement->execute();
-        $inquiries = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $offset = ($boardPage - 1) * 12;
+        $inquiries = $db->queryAll(
+            'SELECT title, body, created_at FROM inquiries ORDER BY created_at DESC, id DESC OFFSET ' . $offset . ' ROWS FETCH NEXT 13 ROWS ONLY'
+        );
         $hasMore = count($inquiries) > 12;
         $inquiries = array_slice($inquiries, 0, 12);
     } else {

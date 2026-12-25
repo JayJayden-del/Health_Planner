@@ -15,14 +15,14 @@ $isServingFood = $selectedFood !== null && ($selectedFood['mode'] ?? 'grams') ==
             <input type="hidden" name="intent" value="add">
             <div class="quick-choices" aria-label="빠른 선택" role="group" data-quick-choices hidden>
                 <?php $choices = $isFood
-                    ? [
-                        'rice' => '흰쌀밥',
-                        'egg' => '삶은 달걀',
-                        'kyochon-honey-combo' => '허니콤보',
-                        'dominos-potato-l' => '포테이토 피자',
-                        'mcd-bigmac' => '빅맥',
-                        'subway-egg-mayo' => '에그마요',
-                    ]
+                    ? array_intersect_key([
+                        'f001' => '흰쌀밥',
+                        'f003' => '삶은 달걀',
+                        'f009' => '허니콤보',
+                        'f012' => '포테이토 피자',
+                        'f015' => '빅맥',
+                        'f023' => '에그마요',
+                    ], $foods)
                     : ['walk' => '걷기', 'run' => '달리기', 'weights' => '근력 운동']; ?>
                 <?php foreach ($choices as $key => $choice): ?>
                     <button class="quick-choice" type="button" data-choice="<?= escape($key) ?>" aria-pressed="false"><?= escape($choice) ?></button>

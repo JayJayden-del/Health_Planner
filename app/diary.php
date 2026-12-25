@@ -43,7 +43,7 @@ function formatDecimal(float $value): string
     return floor($rounded) === $rounded ? (string) (int) $rounded : number_format($rounded, 1, '.', '');
 }
 
-function saveFood(PDO $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
+function saveFood(OracleDatabase $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $key = input($fields, 'food');
 
@@ -74,17 +74,17 @@ function saveFood(PDO $db, array $catalog, array $fields, string $owner, DateTim
         throw new InvalidArgumentException('음식을 선택하거나 직접 입력해 주세요.');
     }
 
-    $statement = $db->prepare(
+    $db->execute(
         'INSERT INTO food_entries (id, owner_id, record_date, food_name, grams, kcal_per_100g, calories, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+         VALUES (:p1, :p2, :p3, :p4, :p5, :p6, :p7, :p8)',
+        [
+            shortId(), $owner, $now->format('Y-m-d'), $name,
+            $storedGrams, $storedKcalPer100g, (string) $calories, $now->format('Y-m-d H:i:s.u'),
+        ]
     );
-    $statement->execute([
-        shortId(), $owner, $now->format('Y-m-d'), $name,
-        $storedGrams, $storedKcalPer100g, (string) $calories, $now->format('Y-m-d H:i:s.u'),
-    ]);
 }
 
-function saveExercise(PDO $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
+function saveExercise(OracleDatabase $db, array $catalog, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $activity = input($fields, 'activity');
     if (!isset($catalog[$activity])) {
@@ -98,52 +98,57 @@ function saveExercise(PDO $db, array $catalog, array $fields, string $owner, Dat
     }
     $weight = decimalInput($fields, 'weight', 1, 500, '체중을 1~500kg 범위로 입력해 주세요.');
 
-    $statement = $db->prepare(
+    $db->execute(
         'INSERT INTO exercise_entries (id, owner_id, record_date, activity, minutes, weight_kg, met, calories, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+         VALUES (:p1, :p2, :p3, :p4, :p5, :p6, :p7, :p8, :p9)',
+        [
+            shortId(), $owner, $now->format('Y-m-d'), $name, (string) (int) $minutes,
+            formatDecimal($weight), formatDecimal((float) $met),
+            (string) (int) round($met * 3.5 * $weight / 200 * $minutes), $now->format('Y-m-d H:i:s.u'),
+        ]
     );
-    $statement->execute([
-        shortId(), $owner, $now->format('Y-m-d'), $name, (int) $minutes,
-        $weight, $met, (int) round($met * 3.5 * $weight / 200 * $minutes), $now->format('Y-m-d H:i:s.u'),
-    ]);
 }
 
-function saveInquiry(PDO $db, array $fields, string $owner, DateTimeImmutable $now): void
+function saveInquiry(OracleDatabase $db, array $fields, string $owner, DateTimeImmutable $now): void
 {
     $title = requiredText($fields, 'title', 100, '제목을 1~100자로 입력해 주세요.');
     $body = requiredText($fields, 'body', 2000, '문의 내용을 1~2,000자로 입력해 주세요.');
 
-    $statement = $db->prepare('INSERT INTO inquiries (id, owner_id, title, body, created_at) VALUES (?, ?, ?, ?, ?)');
-    $statement->execute([shortId(), $owner, $title, $body, $now->format('Y-m-d H:i:s.u')]);
+    $db->execute(
+        'INSERT INTO inquiries (id, owner_id, title, body, created_at) VALUES (:p1, :p2, :p3, :p4, :p5)',
+        [shortId(), $owner, $title, $body, $now->format('Y-m-d H:i:s.u')]
+    );
 }
 
-function removeEntry(PDO $db, string $page, string $id, string $owner, string $date): void
+function removeEntry(OracleDatabase $db, string $page, string $id, string $owner, string $date): void
 {
     if (!preg_match('/\A(?:[a-f0-9]{12}|[a-f0-9]{32})\z/', $id)) {
         throw new InvalidArgumentException('삭제할 기록을 찾을 수 없습니다.');
     }
 
     $table = $page === 'food' ? 'food_entries' : 'exercise_entries';
-    $statement = $db->prepare("DELETE FROM {$table} WHERE id = ? AND owner_id = ? AND record_date = ?");
-    $statement->execute([$id, $owner, $date]);
-    if ($statement->rowCount() === 0) {
+    $deleted = $db->execute(
+        "DELETE FROM {$table} WHERE id = :p1 AND owner_id = :p2 AND record_date = :p3",
+        [$id, $owner, $date]
+    );
+    if ($deleted === 0) {
         throw new InvalidArgumentException('삭제할 기록을 찾을 수 없습니다.');
     }
 }
 
-function dayEntries(PDO $db, string $owner, string $date): array
+function dayEntries(OracleDatabase $db, string $owner, string $date): array
 {
-    $food = $db->prepare(
+    $food = $db->queryAll(
         'SELECT id, food_name, grams, kcal_per_100g, calories FROM food_entries
-         WHERE owner_id = ? AND record_date = ? ORDER BY created_at DESC, id DESC'
+         WHERE owner_id = :p1 AND record_date = :p2 ORDER BY created_at DESC, id DESC',
+        [$owner, $date]
     );
-    $food->execute([$owner, $date]);
 
-    $exercise = $db->prepare(
+    $exercise = $db->queryAll(
         'SELECT id, activity, minutes, calories FROM exercise_entries
-         WHERE owner_id = ? AND record_date = ? ORDER BY created_at DESC, id DESC'
+         WHERE owner_id = :p1 AND record_date = :p2 ORDER BY created_at DESC, id DESC',
+        [$owner, $date]
     );
-    $exercise->execute([$owner, $date]);
 
-    return [$food->fetchAll(PDO::FETCH_ASSOC), $exercise->fetchAll(PDO::FETCH_ASSOC)];
+    return [$food, $exercise];
 }

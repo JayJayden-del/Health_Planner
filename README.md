@@ -1,22 +1,22 @@
 # Health Planner
 
-Safari와 iPhone 앱에서 함께 사용하는 건강 습관 기록 프로젝트입니다. PHP 서버는 MySQL에 연결하고, iPhone 앱은 `WKWebView`로 같은 사이트를 엽니다.
+Safari와 iPhone 앱에서 함께 사용하는 건강 습관 기록 프로젝트입니다. PHP 서버는 Docker Oracle Database 23ai Free에 OCI8로 연결하고, iPhone 앱은 `WKWebView`로 같은 사이트를 엽니다.
 
 ## 웹사이트 실행
 
-1. MySQL Community Server를 시작한 다음 새 DB에는 [database/schema.sql](database/schema.sql), [002_diary_and_inquiries.sql](database/migrations/002_diary_and_inquiries.sql), [003_accounts.sql](database/migrations/003_accounts.sql), [004_verified_email_accounts.sql](database/migrations/004_verified_email_accounts.sql)을 순서대로 관리자 계정으로 실행합니다. 기존 DB에는 아직 적용하지 않은 스크립트만 한 번씩 실행합니다.
-2. 앱용 DB 계정에 `health_planner` 데이터베이스의 SELECT, INSERT, UPDATE, DELETE 권한을 부여합니다. [config/database.example.ini](config/database.example.ini)를 `config/database.local.ini`로 복사해 접속 정보를 입력하거나 같은 이름의 환경 변수를 지정합니다.
-3. XAMPP가 설치된 이 Mac에서는 프로젝트 루트에서 아래 명령으로 Apache와 PHP를 시작합니다.
+1. Docker의 `oracle-free` 컨테이너(`127.0.0.1:1521`, Service Name `FREEPDB1`)를 실행하고, `HEALTH_PLANNER` 스키마에 [database/oracle/schema.sql](database/oracle/schema.sql)을 적용합니다. (기존 MySQL 스키마와 마이그레이션은 `database/schema.sql` 및 `database/migrations/`에 참고용으로 보관합니다.)
+2. 앱용 Oracle 계정(`HEALTH_PLANNER_APP`)에 `CREATE SESSION`, `HEALTH_PLANNER` 테이블의 `SELECT`/`INSERT`/`UPDATE`/`DELETE` 권한, `food_items` 조회 및 `sp_list_food_items` 프로시저 `EXECUTE` 권한을 부여합니다. [config/database.example.ini](config/database.example.ini)를 `config/database.local.ini`로 복사해 접속 정보를 입력하거나 같은 이름의 환경 변수를 지정합니다.
+3. XAMPP가 설치된 이 Mac에는 Oracle Instant Client(ARM64)와 PHP `oci8` 확장을 연결해 두었습니다. 프로젝트 루트에서 아래 명령으로 Apache와 PHP를 시작합니다.
 
 ```sh
 ./scripts/serve-xampp.sh
 ```
 
-명령을 실행한 터미널에서 `Ctrl+C`를 누르면 Apache가 종료됩니다. 이 Mac의 MySQL Community Server는 사용자 LaunchAgent로 시작합니다. 프로젝트 Apache가 이미 실행 중이면 브라우저에서 바로 열 수 있습니다. [XAMPP macOS 안내](https://www.apachefriends.org/faq_osx.html)
+명령을 실행한 터미널에서 `Ctrl+C`를 누르면 Apache가 종료됩니다. 기존 로컬 MySQL LaunchAgent는 중지 및 비활성화되어 있습니다. 프로젝트 Apache가 이미 실행 중이면 브라우저에서 바로 열 수 있습니다. [XAMPP macOS 안내](https://www.apachefriends.org/faq_osx.html)
 
-XAMPP 없이 개발하려면 PHP 8.2 이상과 `pdo_mysql`, `mbstring`이 설치된 환경에서 `php -S localhost:8000 -t public`을 실행할 수 있습니다.
+XAMPP 없이 개발하려면 PHP 8.2 이상과 `oci8`, `mbstring`이 설치된 환경에서 `php -S localhost:8000 -t public`을 실행할 수 있습니다.
 
-[http://localhost:8000](http://localhost:8000)에서 기록 화면을 엽니다. [상태 API](http://localhost:8000/api/health.php)는 PHP와 MySQL의 연결을 확인합니다. Apache를 사용할 때는 문서 루트를 프로젝트의 `public/`으로 설정하세요. [PHP 내장 웹 서버 문서](https://www.php.net/manual/en/features.commandline.webserver.php)
+[http://localhost:8000](http://localhost:8000)에서 기록 화면을 엽니다. [상태 API](http://localhost:8000/api/health.php)는 PHP와 Oracle의 연결을 확인합니다. Apache를 사용할 때는 문서 루트를 프로젝트의 `public/`으로 설정하세요. [PHP 내장 웹 서버 문서](https://www.php.net/manual/en/features.commandline.webserver.php)
 
 ## 개발 중 변경 사항 반영
 
@@ -26,9 +26,9 @@ PHP 내장 서버에서도 같은 기능을 쓰려면 `HEALTH_PLANNER_DEV_RELOAD
 
 ## DBeaver에서 조회
 
-MySQL 연결을 선택하고 호스트 `127.0.0.1`, 포트 `3306`, 데이터베이스 `health_planner`를 지정합니다. 이 Mac의 DBeaver에는 조회용 **Health Planner (읽기 전용)**(`health_planner_reader`)과 관리자용 **Health Planner (DBA)**(`health_planner_dba`) 연결을 추가했습니다. [DBeaver 연결 설정 문서](https://dbeaver.com/docs/dbeaver/Create-Connection/)
+Oracle 연결을 선택하고 호스트 `127.0.0.1`, 포트 `1521`, Service Name `FREEPDB1`, 사용자 `HEALTH_PLANNER`를 지정합니다. 이 Mac의 DBeaver에 **Health Planner (Oracle DBA)** 연결을 추가했습니다. [DBeaver 연결 설정 문서](https://dbeaver.com/docs/dbeaver/Create-Connection/)
 
-회원은 `users`에서, 기록은 `food_entries`, `exercise_entries`, `inquiries`에서 조회할 수 있습니다. 각 기록의 `owner_id`는 `users.id`와 연결됩니다. `daily_logs`는 프로젝트 초기 스키마에서 만든 테이블입니다.
+회원은 `USERS`에서, 음식 카탈로그는 `FOOD_ITEMS` 테이블과 `SP_LIST_FOOD_ITEMS` / `SP_UPSERT_FOOD_ITEM` / `SP_SEED_FOOD_ITEMS` 프로시저에서, 기록은 `FOOD_ENTRIES`, `EXERCISE_ENTRIES`, `INQUIRIES`에서 조회할 수 있습니다. 각 기록의 `OWNER_ID`는 `USERS.ID`와 연결됩니다. `DAILY_LOGS`는 프로젝트 초기 스키마에서 만든 테이블입니다.
 
 ## 화면과 칼로리 계산
 
@@ -48,9 +48,9 @@ MySQL 연결을 선택하고 호스트 `127.0.0.1`, 포트 `3306`, 데이터베�
 
 ## 건강 기록 스키마
 
-테이블의 컬럼은 MySQL의 `VARCHAR`입니다. 날짜는 `YYYY-MM-DD`, 숫자 값은 숫자 문자열로 저장합니다. SQL에서 숫자 비교나 집계를 할 때는 적절한 숫자 타입으로 변환합니다. [MySQL VARCHAR 문서](https://dev.mysql.com/doc/refman/8.4/en/char.html)
+테이블의 기본 컬럼은 Oracle `VARCHAR2(... CHAR)`이며, 2,000자 한글 본문을 저장하는 `INQUIRIES.BODY`만 `CLOB`을 사용합니다. 날짜는 `YYYY-MM-DD`, 숫자 값은 숫자 문자열로 저장합니다. SQL에서 숫자 비교나 집계를 할 때는 `TO_NUMBER` 등 적절한 숫자 타입으로 변환합니다.
 
-초기 `DATE`와 정수 타입의 `daily_logs`가 남아 있다면 [001_daily_logs_varchar.sql](database/migrations/001_daily_logs_varchar.sql)을 한 번 실행합니다. 이 Mac의 개발 DB에는 001부터 004까지 적용했습니다. 새 계정과 기록의 내부 ID는 12자이며 기존 기록 식별자는 유지됩니다.
+전체 Oracle 테이블과 저장 프로시저 정의는 [database/oracle/schema.sql](database/oracle/schema.sql)에 있습니다. 새 계정과 기록의 내부 ID는 12자이며 기존 MySQL에서 이관한 계정·기록 식별자는 그대로 유지됩니다.
 
 ## iPhone 앱 빌드
 

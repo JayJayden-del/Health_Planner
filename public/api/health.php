@@ -19,7 +19,7 @@ require_once dirname(__DIR__, 2) . '/config/database.php';
 $status = 'ok';
 
 try {
-    connectDatabase()->query('SELECT 1');
+    connectDatabase()->queryScalar('SELECT 1 FROM DUAL');
 } catch (RuntimeException $error) {
     http_response_code(503);
     $status = 'database_unavailable';
